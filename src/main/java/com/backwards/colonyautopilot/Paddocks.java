@@ -561,7 +561,9 @@ final class Paddocks
                 {
                     beesAlive += nest.getOccupantCount();
                 }
-                beesAlive += level.getEntitiesOfClass(Bee.class, new AABB(hive).inflate(48, 8, 48), Bee::isAlive).size();
+
+                beesAlive += level.getEntitiesOfClass(Bee.class, new AABB(hive).inflate(48, 8, 48),
+                  bee -> bee.isAlive() && (bee.getHivePos() == null || beekeeper.getHives().contains(bee.getHivePos()))).size();
 
                 boolean bloomsLoaded = true;
                 for (final int dx : new int[] {-3, 3})

@@ -109,7 +109,12 @@ public class Arrivals
     {
         final int limit = AutopilotConfig.SPEC.isLoaded() ? AutopilotConfig.ARRIVALS_HOOK_LIMIT.get() : 0;
         return limit > 0 && level.getEntitiesOfClass(Mob.class, necroptor.getBoundingBox().inflate(HOOK_NEST_RADIUS),
-          mob -> HOOKS.contains(mutationcraftPath(mob)) && mob.distanceToSqr(necroptor) <= HOOK_NEST_RADIUS * HOOK_NEST_RADIUS).size() >= limit;
+          mob ->
+          {
+
+              final String path = mutationcraftPath(mob);
+              return path != null && HOOKS.contains(path) && mob.distanceToSqr(necroptor) <= HOOK_NEST_RADIUS * HOOK_NEST_RADIUS;
+          }).size() >= limit;
     }
 
     public static boolean hookCrowded(final ServerLevel level, final Entity hook)

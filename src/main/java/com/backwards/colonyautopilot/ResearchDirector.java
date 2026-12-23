@@ -21,10 +21,11 @@ import com.minecolonies.api.research.IResearchRequirement;
 import com.minecolonies.api.research.requirements.BuildingResearchRequirement;
 import com.minecolonies.api.research.util.ResearchConstants;
 import com.minecolonies.api.research.util.ResearchState;
-import com.minecolonies.api.util.InventoryUtils;
+import com.minecolonies.api.tileentities.AbstractTileEntityRack;
 import com.minecolonies.api.util.WorldUtil;
 import com.minecolonies.core.colony.buildings.workerbuildings.BuildingUniversity;
 import com.minecolonies.core.research.LocalResearch;
+import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
@@ -36,6 +37,7 @@ import net.neoforged.neoforge.common.util.FakePlayer;
 import net.neoforged.neoforge.event.server.ServerStartedEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import net.neoforged.neoforge.items.IItemHandler;
+import net.neoforged.neoforge.items.ItemHandlerHelper;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -47,6 +49,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
 
 public class ResearchDirector
 {
@@ -507,8 +510,17 @@ public class ResearchDirector
                 continue;
             }
 
-            int inRacks = Math.min(cost.count(), InventoryUtils.hasBuildingEnoughElseCount(university,
-              item -> IGlobalResearch.isUniversityResearchMatch(item, cost), cost.count()));
+            final Predicate<ItemStack> matchesCost = item -> IGlobalResearch.isUniversityResearchMatch(item, cost);
+            int inRacks = 0;
+            for (final BlockPos rackPos : university.getContainers())
+            {
+                if (inRacks < cost.count() && WorldUtil.isBlockLoaded(colony.getWorld(), rackPos)
+                      && colony.getWorld().getBlockEntity(rackPos) instanceof AbstractTileEntityRack rack)
+                {
+                    inRacks += rack.getItemCount(matchesCost);
+                }
+            }
+            inRacks = Math.min(cost.count(), inRacks);
 
             if (pick && progression && inRacks < cost.count())
             {
@@ -663,7 +675,7 @@ public class ResearchDirector
                     continue;
                 }
                 final ItemStack taken = stock.extractItem(slot, Math.min(wanted - moved, held.getCount()), false);
-                final ItemStack left = InventoryUtils.addItemStackToItemHandlerWithResult(racks, taken.copy());
+                final ItemStack left = ItemHandlerHelper.insertItemStacked(racks, taken.copy(), false);
                 moved += taken.getCount() - left.getCount();
                 if (sample.isEmpty())
                 {
@@ -672,7 +684,7 @@ public class ResearchDirector
                 if (!left.isEmpty())
                 {
 
-                    InventoryUtils.addItemStackToItemHandler(stock, left);
+                    stock.insertItem(slot, left, false);
                     break;
                 }
             }
@@ -800,7 +812,9 @@ public class ResearchDirector
                     {
                         doctrine = true;
                     }
-                    if (hutEffects.contains(effect.getId()))
+
+                    if (hutEffects.contains(effect.getId())
+                          && !(hutByEffect.get(effect.getId()) == ModBlocks.blockHutGraveyard && AutopilotConfig.live(colony, AutopilotConfig.NO_GRAVES)))
                     {
                         unlocked = hutByEffect.get(effect.getId());
                         break;

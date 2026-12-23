@@ -15,8 +15,10 @@ import com.ldtteam.structurize.util.ITickedWorldOperation;
 import com.ldtteam.structurize.storage.ServerFutureProcessor;
 import com.ldtteam.structurize.storage.StructurePackMeta;
 import com.ldtteam.structurize.storage.StructurePacks;
+import com.ldtteam.domumornamentum.block.IMateriallyTexturedBlock;
 import com.minecolonies.api.IMinecoloniesAPI;
 import com.minecolonies.api.blocks.AbstractBlockHut;
+import com.minecolonies.api.blocks.ModBlocks;
 import com.minecolonies.api.colony.IColony;
 import com.minecolonies.api.colony.IColonyManager;
 import com.minecolonies.api.colony.buildings.IBuilding;
@@ -461,7 +463,7 @@ public class DamageWatch
         final IBuilding parent = building.getColony().getServerBuildingManager().getBuilding(building.getParent());
         return parent != null && parent != building
                  && (UpgradeDirector.hasOpenOrder(parent, openOrders) || director.repairPending(parent.getColony(), parent.getID())
-                       || now < director.recycleGraceUntil(parent.getColony(), parent.getID()));
+                       || now < director.recycleGraceUntil(parent.getColony(), parent.getID()) || UpgradeDirector.tornDown(building));
     }
 
     private void beginScan(final IColony colony, final ColonyId key, final ServerLevel level, final IBuilding building)
@@ -720,12 +722,23 @@ public class DamageWatch
 
     static boolean keepsWorld(final Level world, final BlockPos worldPos, final BlockState want)
     {
-        if (want == null || "structurize".equals(BuiltInRegistries.BLOCK.getKey(want.getBlock()).getNamespace()))
+        if (want == null)
         {
             return false;
         }
         final BlockState got = world.getBlockState(worldPos);
-        return got.is(want.getBlock()) ? got != want && got.hasBlockEntity() : !pasteReplaces(got, want);
+        if ("structurize".equals(BuiltInRegistries.BLOCK.getKey(want.getBlock()).getNamespace()))
+        {
+
+            return !got.canBeReplaced() && !SporeCompat.isInfection(got.getBlock());
+        }
+        if (!got.is(want.getBlock()))
+        {
+            return !pasteReplaces(got, want);
+        }
+
+        return (got != want && got.hasBlockEntity())
+                 || (got.getBlock() instanceof IMateriallyTexturedBlock && got.getBlock() != ModBlocks.blockRack);
     }
 
     private void verdict(final ColonyId key, final ServerLevel level, final ScanJob job)

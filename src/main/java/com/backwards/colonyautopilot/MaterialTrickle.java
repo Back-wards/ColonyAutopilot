@@ -5,7 +5,6 @@ import com.google.common.base.Suppliers;
 import com.minecolonies.api.colony.ICitizenData;
 import com.minecolonies.api.colony.IColony;
 import com.minecolonies.api.colony.buildings.IBuilding;
-import com.minecolonies.api.util.InventoryUtils;
 import com.minecolonies.api.util.ItemStackUtils;
 import com.minecolonies.core.colony.buildings.AbstractBuildingStructureBuilder;
 import com.minecolonies.core.colony.buildings.modules.BuildingModules;
@@ -18,6 +17,7 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.event.server.ServerStartedEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import net.neoforged.neoforge.items.IItemHandler;
+import net.neoforged.neoforge.items.ItemHandlerHelper;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -352,7 +352,7 @@ public class MaterialTrickle
                         continue;
                     }
 
-                    final ItemStack remainder = InventoryUtils.addItemStackToItemHandlerWithResult(racks, stack);
+                    final ItemStack remainder = ItemHandlerHelper.insertItemStacked(racks, stack.copy(), false);
                     final int inserted = toInsert - remainder.getCount();
                     owed += Treasury.cost(stack.copyWithCount(inserted));
                     budget -= inserted;

@@ -137,7 +137,7 @@ shows one key with what it does. The same information as `config/colonyautopilot
 without opening the file; the town hall page shows one colony's switches and numbers with
 their descriptions, which is the easier read (the page shows switches and numbers only: the two
 text keys, `research.capstones` and `research.forks`, are changed with `set`, lists in the
-file). There are 80 on/off switches and 48 numbers in there; only a handful have their own
+file). There are 80 on/off switches and 49 numbers in there; only a handful have their own
 command.
 
 **Server default versus a colony's own value.** The town hall page (and `colony set`) give ONE
@@ -310,7 +310,8 @@ colonies that predate it.
   without waiting.
 - **Turning it off.** The colony's owner and officers switch **Progression Mode** off on the
   town hall's autopilot page (the *ColonyBucks* section), unless the server locks it on
-  (`economy.progressionModeLocked`). The balance keeps either way. Prices, drop rates, chest
+  (`economy.progressionModeLocked`). The balance keeps either way. A colony founded in the mode
+  starts with 25 ColonyBucks (`economy.startingBucks`; 0 for none), shown on its ledger as operator relief. Prices, drop rates, chest
   amounts and the exchange's offers are server settings (`/colonyautopilot settings economy`
   lists them). Anyone with access to a colony's huts reads its treasury with
   `/colonyautopilot treasury [<id>]`; operators (and the single-player host) top it up with

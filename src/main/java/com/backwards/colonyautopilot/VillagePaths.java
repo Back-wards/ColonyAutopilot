@@ -804,7 +804,7 @@ final class VillagePaths
             {
                 final BlockState state = level.getBlockState(pos);
                 final FluidState under = level.getBlockState(pos.below()).getFluidState();
-                if ((state.is(Blocks.DIRT_PATH) || state.is(Blocks.GRAVEL) || state.is(Blocks.GLOWSTONE)) && under.is(FluidTags.WATER) && under.isSource())
+                if ((state.is(Blocks.DIRT_PATH) || state.is(Blocks.GLOWSTONE)) && under.is(FluidTags.WATER) && under.isSource())
                 {
                     afloat.add(pos.asLong());
                 }
@@ -882,7 +882,7 @@ final class VillagePaths
             }
 
             final boolean wasWater = laidInWater != null && laidInWater.remove(pos.asLong());
-            if (state.is(Blocks.DIRT_PATH) || state.is(Blocks.GRAVEL) || state.is(Blocks.GLOWSTONE))
+            if (state.is(Blocks.DIRT_PATH) || state.is(Blocks.GLOWSTONE))
             {
                 final BlockState below = level.getBlockState(pos.below());
                 final BlockState carried = level.getBlockState(pos.above());
@@ -1233,7 +1233,12 @@ final class VillagePaths
         for (int up = 1; up <= 2; up++)
         {
             final BlockPos pos = new BlockPos(x, y + up, z);
-            if (!level.getBlockState(pos).getCollisionShape(level, pos).isEmpty())
+            final BlockState state = level.getBlockState(pos);
+            if (state.is(BlockTags.DOORS) || state.getBlock() instanceof FenceGateBlock)
+            {
+                continue;
+            }
+            if (!state.getCollisionShape(level, pos).isEmpty())
             {
                 return false;
             }
@@ -1364,6 +1369,7 @@ final class VillagePaths
 
             if (state.isAir() || state.hasBlockEntity() || !state.getFluidState().isEmpty()
                   || state.is(Blocks.TORCH) || state.is(Blocks.OAK_FENCE) || state.is(Blocks.GLOWSTONE)
+                  || state.is(BlockTags.DOORS) || state.getBlock() instanceof FenceGateBlock
                   || state.is(Blocks.DIRT_PATH) || (state.getDestroySpeed(level, pos) < 0 && !state.canBeReplaced()))
             {
                 continue;

@@ -72,7 +72,7 @@ public final class ColonySettings
 
       "autoupgrade.checkIntervalSeconds", "problems.enabled", "milestones.problemChat", "zones.maxPerColony", "growth.frontierTickets",
 
-      "economy.progressionModeLocked", "economy.itemsPerBuck", "economy.gearWeight", "economy.researchFeePerTier",
+      "economy.progressionModeLocked", "economy.startingBucks", "economy.itemsPerBuck", "economy.gearWeight", "economy.researchFeePerTier",
       "economy.jobsPerBuilder", "economy.upgradesPerPlacement", "economy.dropChance", "economy.lootingBonus", "economy.bossHealth",
       "economy.chestMin", "economy.chestMax", "economy.mineshaftMin", "economy.mineshaftMax", "economy.exchange", "economy.conjureMarkup",
       "trickle.itemsPerMinute", "providence.itemsPerSweep", "providence.delaySeconds");

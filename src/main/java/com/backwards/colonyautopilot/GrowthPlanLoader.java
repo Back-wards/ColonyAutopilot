@@ -73,9 +73,25 @@ final class GrowthPlanLoader
                         ColonyAutopilot.LOGGER.warn("Growth plan entry '{}' is not a MineColonies hut block — skipped", step.hut);
                         continue;
                     }
+
+                    int targetLevel = Math.max(0, step.targetLevel);
+                    if (targetLevel > 0 && block != ModBlocks.blockHutTownHall)
+                    {
+                        boolean placedEarlier = false;
+                        for (final GrowthDirector.ResolvedStep earlier : plan)
+                        {
+                            placedEarlier |= earlier.hut() == block && earlier.targetLevel() == 0;
+                        }
+                        if (!placedEarlier)
+                        {
+                            ColonyAutopilot.LOGGER.warn("Growth plan entry '{}' asks for level {} of a building no earlier entry places — a level only waits for a building, it places none: read as a plain entry (targetLevel 0)",
+                              step.name == null ? step.hut : step.name, targetLevel);
+                            targetLevel = 0;
+                        }
+                    }
                     plan.add(new GrowthDirector.ResolvedStep(block,
                       step.name == null ? step.hut : step.name, Math.max(0, step.minCitizens), Math.max(1, step.targetCount),
-                      Math.max(0, step.targetLevel)));
+                      targetLevel));
                 }
                 if (plan.isEmpty())
                 {

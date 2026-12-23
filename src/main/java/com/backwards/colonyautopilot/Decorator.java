@@ -423,6 +423,8 @@ public class Decorator
         {
             keepOff.addAll(growth.sacredGround(colony));
             keepOff.addAll(growth.doorstepZones(colony, level));
+
+            keepOff.addAll(SiteSelector.surfaceContainers(level, colony, 16 + 7 * 16 + MAX_SIZE));
         }
         for (final SiteSelector.Footprint shield : keepOff)
         {

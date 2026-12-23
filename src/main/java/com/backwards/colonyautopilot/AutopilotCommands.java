@@ -206,6 +206,12 @@ public class AutopilotCommands
             source.sendFailure(Component.literal("Only players the colony there lets teleport in (Friend rank and up) can go to that spot."));
             return 0;
         }
+
+        if (level.getBlockState(pos.above()).isSuffocating(level, pos.above()))
+        {
+            source.sendFailure(Component.literal("That spot at " + pos.toShortString() + " has been filled or built over since: there is nothing left to go and look at."));
+            return 0;
+        }
         player.teleportTo(level, pos.getX() + 0.5D, pos.getY(), pos.getZ() + 0.5D, player.getYRot(), player.getXRot());
         source.sendSuccess(() -> Component.literal("Teleported to the stuck spot at " + pos.toShortString() + "."), false);
         return 1;

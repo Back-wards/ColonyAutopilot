@@ -686,6 +686,11 @@ final class VillageGrounds
         for (final IBuilding building : colony.getServerBuildingManager().getBuildings().values())
         {
             final Tuple<BlockPos, BlockPos> corners = building.getCorners();
+
+            if (building.getBuildingType().getBuildingBlock() == ModBlocks.blockHutLumberjack)
+            {
+                groves.add(building.getPosition());
+            }
             if (building.getBuildingLevel() <= 0)
             {
 
@@ -704,10 +709,6 @@ final class VillageGrounds
 
             keepOut.add(new SiteSelector.Footprint(corners.getA().getX() - 1, corners.getA().getZ() - 1,
               corners.getB().getX() + 1, corners.getB().getZ() + 1));
-            if (building.getBuildingType().getBuildingBlock() == ModBlocks.blockHutLumberjack)
-            {
-                groves.add(building.getPosition());
-            }
         }
         if (minX == Integer.MAX_VALUE)
         {
@@ -878,6 +879,23 @@ final class VillageGrounds
         }
         if (SiteSelector.STANDING_CLUTTER.contains(surface.getBlock()))
         {
+
+            if (surface.is(Blocks.MELON) || surface.is(Blocks.PUMPKIN))
+            {
+                return 0;
+            }
+            int foot = surfaceY;
+            while (surfaceY - foot < 32 && foot > level.getMinBuildHeight()
+                     && SiteSelector.STANDING_CLUTTER.contains(level.getBlockState(new BlockPos(x, foot - 1, z)).getBlock()))
+            {
+                foot--;
+            }
+            final BlockState under = level.getBlockState(new BlockPos(x, foot - 1, z));
+            if (!under.isAir() && !under.canBeReplaced() && !isEarth(under.getBlock()) && !under.is(BlockTags.BASE_STONE_OVERWORLD)
+                  && !under.is(Blocks.GRAVEL) && !under.is(BlockTags.LOGS) && !under.is(BlockTags.LEAVES))
+            {
+                return 0;
+            }
 
             int cleared = 0;
             for (int y = surfaceY; y > level.getMinBuildHeight() && cleared < 32; y--)

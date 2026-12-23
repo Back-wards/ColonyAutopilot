@@ -139,6 +139,11 @@ public class Milestones
 
     private static final String PROGRESSION_NOTICE = "Progression Mode is on: the village's deliveries and research now cost ColonyBucks. Deposit them in the town hall";
 
+    private static final String EARN_BUCKS = " Hostile mobs drop ColonyBucks, loot chests hold them and the Trade button on the town hall's Exchange tab sells them;";
+    private static final String EARN_BUCKS_NO_EXCHANGE = " Hostile mobs drop ColonyBucks and loot chests hold them;";
+    private static final String PAY_BUCKS_IN = " sneak-right-click the Town Hall block holding them to pay them in.";
+    private static final String SWITCH_MODE_OFF = " Or switch Progression Mode off on the town hall's Autopilot page.";
+
     private static final long TREASURY_REMINDER_COOLDOWN_TICKS = 24000;
 
     private static final Map<ColonyId, Long> treasuryReminded = new HashMap<>();
@@ -152,10 +157,24 @@ public class Milestones
 
     private void onColonyCreated(final ColonyCreatedModEvent event)
     {
+        if (event.getColony() != null && event.getColony().getWorld() instanceof ServerLevel founded)
+        {
+
+            ColonyGrounds.get(founded).forget(event.getColony().getID());
+            ProtectedZones.get(founded).forget(event.getColony().getID());
+            ColonySettings.invalidate(event.getColony());
+        }
         if (event.getColony() != null && event.getColony().getWorld() instanceof ServerLevel level
               && AutopilotConfig.SPEC.isLoaded() && AutopilotConfig.progressionMode(event.getColony()))
         {
             ColonyGrounds.get(level).setEconomyAnnounced(event.getColony().getID(), true);
+            final int startingBucks = AutopilotConfig.ECONOMY_STARTING_BUCKS.get();
+            if (startingBucks > 0)
+            {
+                Treasury.deposit(event.getColony(), level, startingBucks, Treasury.Line.RELIEF);
+                ColonyAutopilot.LOGGER.info("[{}] founded in Progression Mode: its treasury starts with {} ColonyBucks (economy.startingBucks)",
+                  event.getColony().getName(), startingBucks);
+            }
         }
     }
 
@@ -272,8 +291,10 @@ public class Milestones
         {
             waiting.append(i == 0 ? "" : i == counts.size() - 1 ? " and " : ", ").append(counts.get(i));
         }
+        final String how = (AutopilotConfig.ECONOMY_EXCHANGE.get() ? EARN_BUCKS : EARN_BUCKS_NO_EXCHANGE) + PAY_BUCKS_IN
+                             + (AutopilotConfig.ECONOMY_PROGRESSION_MODE_LOCKED.get() ? "" : SWITCH_MODE_OFF);
 
-        if (tellOfficers(colony, Component.translatable("colonyautopilot.economy.empty", waiting)) > 0)
+        if (tellOfficers(colony, Component.translatable("colonyautopilot.economy.empty", waiting).append(how)) > 0)
         {
             treasuryReminded.put(key, now);
         }

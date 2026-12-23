@@ -91,14 +91,6 @@ public final class ProtectedZones extends SavedData
         return all;
     }
 
-    void retain(final java.util.Set<Integer> liveColonyIds)
-    {
-        if (byColony.keySet().retainAll(liveColonyIds))
-        {
-            setDirty();
-        }
-    }
-
     void forget(final int colonyId)
     {
         if (byColony.remove(colonyId) != null)

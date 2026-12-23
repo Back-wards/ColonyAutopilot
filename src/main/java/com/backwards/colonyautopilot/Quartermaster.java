@@ -8,7 +8,6 @@ import com.minecolonies.api.colony.IColonyManager;
 import com.minecolonies.api.colony.buildings.IBuilding;
 import com.minecolonies.api.colony.jobs.IJob;
 import com.minecolonies.api.inventory.InventoryCitizen;
-import com.minecolonies.api.util.InventoryUtils;
 import com.minecolonies.api.util.ItemStackUtils;
 import com.minecolonies.core.colony.buildings.AbstractBuildingGuards;
 import com.minecolonies.core.colony.buildings.AbstractBuildingStructureBuilder;
@@ -36,6 +35,7 @@ import net.minecraft.world.item.TieredItem;
 import net.minecraft.world.item.Tiers;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
+import net.neoforged.neoforge.items.ItemHandlerHelper;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -130,14 +130,20 @@ public class Quartermaster
             {
 
                 final Set<Item> materials = new HashSet<>();
+
+                boolean listRead = true;
                 if (citizen.getWorkBuilding() instanceof AbstractBuildingStructureBuilder builder)
                 {
+                    listRead = !WarehouseJanitor.ledgerUnread(builder);
                     for (final BuildingBuilderResource resource : builder.getNeededResources().values())
                     {
                         materials.add(resource.getItemStack().getItem());
                     }
                 }
-                upgradeTools(colony, level, citizen, colonyToolTier, materials, progression);
+                if (listRead)
+                {
+                    upgradeTools(colony, level, citizen, colonyToolTier, materials, progression);
+                }
             }
             if (armour)
             {
@@ -190,7 +196,7 @@ public class Quartermaster
             {
                 continue;
             }
-            if (!InventoryUtils.addItemStackToItemHandler(pockets, upgrade.copy()))
+            if (!ItemHandlerHelper.insertItemStacked(pockets, upgrade.copy(), false).isEmpty())
             {
                 return;
             }

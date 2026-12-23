@@ -32,7 +32,7 @@ public class Terraformer
 
     private static final int SKY_HEADROOM = 32;
 
-    private static final int CAUSEWAY_THICKNESS = 12;
+    static final int CAUSEWAY_THICKNESS = 12;
 
     private static final class Job
     {

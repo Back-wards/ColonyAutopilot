@@ -338,15 +338,42 @@ final class JobWatch
 
             int dismissed = 0;
             int reset = 0;
+            int takenBack = 0;
             for (final WorkerBuildingModule crew : building.getModules(WorkerBuildingModule.class))
             {
                 final boolean rehires = com.minecolonies.core.util.BuildingUtils.canAutoHire(building, crew.getHiringMode(), crew.getJobEntry());
                 for (final ICitizenData worker : crew.getAssignedCitizen())
                 {
                     crew.removeCitizen(worker);
-                    if (!rehires && crew.assignCitizen(worker))
+                    if (!rehires)
                     {
-                        reset++;
+                        if (crew.assignCitizen(worker))
+                        {
+                            reset++;
+                        }
+                        else
+                        {
+                            dismissed++;
+                        }
+                        continue;
+                    }
+
+                    ICitizenData other = null;
+                    for (final ICitizenData citizen : colony.getCitizenManager().getCitizens())
+                    {
+                        if (citizen.getWorkBuilding() == null && !citizen.isChild() && citizen != worker)
+                        {
+                            other = citizen;
+                            break;
+                        }
+                    }
+                    if (other != null && crew.assignCitizen(other))
+                    {
+                        dismissed++;
+                    }
+                    else if (crew.assignCitizen(worker))
+                    {
+                        takenBack++;
                     }
                     else
                     {
@@ -354,13 +381,15 @@ final class JobWatch
                     }
                 }
             }
-            if (dismissed + reset == 0)
+            if (dismissed + reset + takenBack == 0)
             {
                 return "strike " + pulse.strikes + ": no crew to dismiss";
             }
             ColonyAutopilot.LOGGER.warn("[{}] the {} at {} has produced nothing for {} game-days — its worker was {} (strike {})",
               colony.getName(), SiteSelector.plainName(building), building.getPosition().toShortString(), STALL_DAYS,
-              dismissed > 0 ? "dismissed for a fresh hire" : "reset in place, the same worker with a fresh start: hiring here is the player's", pulse.strikes);
+              dismissed > 0 ? "dismissed for a fresh hire"
+                : takenBack > 0 ? "given a fresh start in place, nobody else being free to take the hut"
+                : "reset in place, the same worker with a fresh start: hiring here is the player's", pulse.strikes);
             return "strike " + pulse.strikes + (dismissed > 0 ? ": its worker dismissed" : ": its worker reset in place");
         }
         ColonyAutopilot.LOGGER.warn("[{}] the {} at {} STILL produces nothing after {} remedies — something is mechanically wrong there (watch parked; needs eyes)",

@@ -4,6 +4,7 @@ package com.backwards.colonyautopilot;
 import com.minecolonies.api.IMinecoloniesAPI;
 import com.minecolonies.api.MinecoloniesAPIProxy;
 import com.minecolonies.api.blocks.ModBlocks;
+import com.minecolonies.api.colony.ColonyState;
 import com.minecolonies.api.colony.IColony;
 import com.minecolonies.api.colony.IColonyManager;
 import com.minecolonies.api.colony.ICitizenData;
@@ -16,7 +17,6 @@ import com.minecolonies.api.eventbus.events.colony.ColonyDeletedModEvent;
 import com.minecolonies.api.eventbus.events.colony.buildings.BuildingAddedModEvent;
 import com.minecolonies.api.eventbus.events.colony.buildings.BuildingConstructionModEvent;
 import com.minecolonies.api.items.component.ColonyId;
-import com.minecolonies.api.util.InventoryUtils;
 import com.minecolonies.api.util.ItemStackUtils;
 import com.minecolonies.api.util.WorldUtil;
 import net.minecraft.util.Tuple;
@@ -44,6 +44,7 @@ import net.neoforged.neoforge.event.server.ServerStartedEvent;
 import net.neoforged.neoforge.event.server.ServerStoppingEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import net.neoforged.neoforge.items.IItemHandler;
+import net.neoforged.neoforge.items.ItemHandlerHelper;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -54,6 +55,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Predicate;
 
 public class UpgradeDirector
 {
@@ -146,8 +148,17 @@ public class UpgradeDirector
 
         if (colony != null && event.getWorkOrder() != null && colony.getWorld() instanceof ServerLevel level)
         {
-            ColonyGrounds.get(level).setTornDown(colony.getID(), event.getBuilding().getPosition(),
-              event.getWorkOrder().getWorkOrderType() == WorkOrderType.REMOVE);
+            final boolean removed = event.getWorkOrder().getWorkOrderType() == WorkOrderType.REMOVE;
+            ColonyGrounds.get(level).setTornDown(colony.getID(), event.getBuilding().getPosition(), removed);
+
+            for (final BlockPos child : event.getBuilding().getChildren())
+            {
+                final IBuilding drawnInside = colony.getServerBuildingManager().getBuilding(child);
+                if (removed || drawnInside == null || !drawnInside.isDeconstructed())
+                {
+                    ColonyGrounds.get(level).setTornDown(colony.getID(), child, removed);
+                }
+            }
 
             if (event.getWorkOrder().getWorkOrderType() == WorkOrderType.REPAIR
                   && ColonyGrounds.get(level).owesRepair(colony.getID(), event.getBuilding().getPosition()))
@@ -984,7 +995,9 @@ public class UpgradeDirector
             {
                 return null;
             }
-            if (servableBy(freeHuts, hut) && (climber == null || hut.getBuildingLevel() > climber.getBuildingLevel()))
+
+            if (servableBy(freeHuts, hut) && (climber == null || hut.getBuildingLevel() > climber.getBuildingLevel())
+                  && readyForOrder(colony, hut, openOrders))
             {
                 climber = hut;
             }
@@ -1384,9 +1397,11 @@ public class UpgradeDirector
 
             BlockPos builderPos = null;
             boolean asleep = false;
+            boolean bodiless = false;
             int builderTicks = -1;
             for (final var citizenData : builder.getAllAssignedCitizen())
             {
+                bodiless = citizenData.getEntity().isEmpty();
                 builderPos = citizenData.getEntity()
                                .map(e -> new BlockPos(e.getBlockX() >> 2, e.getBlockY() >> 2, e.getBlockZ() >> 2))
                                .orElse(null);
@@ -1402,7 +1417,8 @@ public class UpgradeDirector
                 continue;
             }
 
-            if (builderTicks >= 0 && builderTicks == last.builderTicks())
+            if ((builderTicks >= 0 && builderTicks == last.builderTicks())
+                  || (bodiless && colony.getState() != ColonyState.ACTIVE))
             {
                 pulses.put(order.getID(), new OrderPulse(progressPos, stage, available, needed, builderPos, now, now, now, last.nudged(), now, last.nudgedCrew(), builderTicks));
                 continue;
@@ -1703,8 +1719,27 @@ public class UpgradeDirector
         int moved = 0;
         for (final ItemStack wanted : paid)
         {
-            final int left = InventoryUtils.transferXOfFirstSlotInItemHandlerWithIntoNextFreeSlotInItemHandlerWithResult(from,
-              stack -> ItemStackUtils.compareItemStacksIgnoreStackSize(stack, wanted, true, true), wanted.getCount(), to);
+
+            final Predicate<ItemStack> isWanted = stack -> ItemStackUtils.compareItemStacksIgnoreStackSize(stack, wanted, true, true);
+
+            int left = wanted.getCount();
+            for (int slot = 0; slot < from.getSlots() && left > 0; slot++)
+            {
+                final ItemStack inSlot = from.getStackInSlot(slot);
+                if (inSlot.isEmpty() || !isWanted.test(inSlot))
+                {
+                    continue;
+                }
+                final ItemStack taken = from.extractItem(slot, left, false);
+                final int takenCount = taken.getCount();
+                final ItemStack back = ItemHandlerHelper.insertItemStacked(to, taken, false);
+                left -= takenCount - back.getCount();
+                if (!back.isEmpty())
+                {
+                    from.insertItem(slot, back, false);
+                    break;
+                }
+            }
             moved += wanted.getCount() - left;
         }
         if (moved > 0)
@@ -1881,9 +1916,17 @@ public class UpgradeDirector
 
     static boolean tornDown(final IBuilding building)
     {
-        return building.isDeconstructed() && building.getColony() != null
-                 && building.getColony().getWorld() instanceof ServerLevel level
-                 && ColonyGrounds.get(level).isTornDown(building.getColony().getID(), building.getPosition());
+        if (building.getColony() == null || !(building.getColony().getWorld() instanceof ServerLevel level)
+              || !ColonyGrounds.get(level).isTornDown(building.getColony().getID(), building.getPosition()))
+        {
+            return false;
+        }
+        if (building.isDeconstructed())
+        {
+            return true;
+        }
+        final IBuilding parent = building.getColony().getServerBuildingManager().getBuilding(building.getParent());
+        return parent != null && parent != building && parent.isDeconstructed();
     }
 
     private static boolean siteLoaded(final IColony colony, final IBuilding building)
@@ -1905,7 +1948,8 @@ public class UpgradeDirector
         final IBuilding parent = colony.getServerBuildingManager().getBuilding(building.getParent());
         if (building.getBuildingLevel() == 0 && parent != null && parent != building && parent.getBuildingLevel() == 0)
         {
-            return orderable(colony, parent);
+
+            return !parked(colony, parent.getID()) && orderable(colony, parent);
         }
         if (stillRefused(colony, building.getID()) || !researchAllows(colony, building) || !withinHeightBounds(colony, building)
               || !withinClaim(colony, building))

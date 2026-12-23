@@ -134,6 +134,7 @@ public final class AutopilotConfig
 
     public static final ModConfigSpec.BooleanValue ECONOMY_PROGRESSION_MODE;
     public static final ModConfigSpec.BooleanValue ECONOMY_PROGRESSION_MODE_LOCKED;
+    public static final ModConfigSpec.IntValue ECONOMY_STARTING_BUCKS;
     public static final ModConfigSpec.IntValue ECONOMY_ITEMS_PER_BUCK;
     public static final ModConfigSpec.IntValue ECONOMY_GEAR_WEIGHT;
     public static final ModConfigSpec.IntValue ECONOMY_RESEARCH_FEE_PER_TIER;
@@ -203,6 +204,14 @@ public final class AutopilotConfig
             "the mode off gets the exchange's goods free, and they can be sold once its mode is back on, or at once",
             "at another colony's exchange: only this closes that.")
           .define("progressionModeLocked", false);
+        ECONOMY_STARTING_BUCKS = builder
+          .comment("ColonyBucks a colony founded in Progression Mode starts with, paid into its treasury once, at the",
+            "founding (its ledger shows them as operator relief). A colony that already stands is never given",
+            "them, nor one founded with the mode off. 0: a new colony starts with an empty treasury. At 25 a",
+            "new village builds the plan's opening Builder's Huts, the Town Hall's first level and a few",
+            "buildings more (measured in the Minecolonies Original style; a larger style costs more) before",
+            "its money runs out.")
+          .defineInRange("startingBucks", 25, 0, 10000);
         ECONOMY_ITEMS_PER_BUCK = builder
           .comment("Items one ColonyBuck pays for. The treasury counts items, not bucks: a deposit adds bucks times",
             "this, a delivery of 37 items takes 37, so nothing is rounded away; the treasury is shown in whole",

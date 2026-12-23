@@ -493,7 +493,8 @@ public class GrowthDirector
             final Block block = building.getBuildingType().getBuildingBlock();
             countByHut.merge(block, 1, Integer::sum);
             maxLevelByHut.merge(block, building.getBuildingLevel(), Integer::max);
-            if (block == ModBlocks.blockHutHome)
+
+            if (block == ModBlocks.blockHutHome && !UpgradeDirector.tornDown(building))
             {
                 lowestHomeLevel = Math.min(lowestHomeLevel, building.getBuildingLevel());
                 homeBlueprintMax = Math.max(homeBlueprintMax, building.getMaxBuildingLevel());
@@ -2257,7 +2258,6 @@ public class GrowthDirector
 
         for (final ServerLevel level : server.getAllLevels())
         {
-            final Set<Integer> ids = new HashSet<>();
             final ColonyGrounds grounds = ColonyGrounds.get(level);
             final Set<Long> standing = new HashSet<>();
             for (final IColony colony : IColonyManager.getInstance().getColonies(level))
@@ -2266,7 +2266,6 @@ public class GrowthDirector
                 {
                     continue;
                 }
-                ids.add(colony.getID());
                 final Set<Long> anchors = new HashSet<>();
                 for (final BlockPos anchor : colony.getServerBuildingManager().getBuildings().keySet())
                 {
@@ -2285,8 +2284,7 @@ public class GrowthDirector
 
             offsetLearning.keySet().removeIf(pos -> pos.dimension().equals(level.dimension()) && !standing.contains(pos.pos().asLong()));
             offsetMisses.keySet().removeIf(pos -> pos.dimension().equals(level.dimension()) && !standing.contains(pos.pos().asLong()));
-            grounds.retain(ids);
-            ProtectedZones.get(level).retain(ids);
+
         }
     }
 
@@ -2683,7 +2681,8 @@ public class GrowthDirector
             final Block block = building.getBuildingType().getBuildingBlock();
             countByHut.merge(block, 1, Integer::sum);
             maxLevelByHut.merge(block, building.getBuildingLevel(), Integer::max);
-            if (block == ModBlocks.blockHutHome)
+
+            if (block == ModBlocks.blockHutHome && !UpgradeDirector.tornDown(building))
             {
                 lowestHomeLevel = Math.min(lowestHomeLevel, building.getBuildingLevel());
                 homeBlueprintMax = Math.max(homeBlueprintMax, building.getMaxBuildingLevel());
@@ -2785,7 +2784,14 @@ public class GrowthDirector
         else if (covering != null)
         {
             builderRescue.remove(key);
-            ColonyAutopilot.LOGGER.info(covering.getAllAssignedCitizen().isEmpty()
+            final boolean crewless = covering.getAllAssignedCitizen().isEmpty();
+            if (crewless)
+            {
+
+                rescueRefused.putIfAbsent(key, new HashSet<>());
+                rescueRefused.get(key).add(stranded.hut());
+            }
+            ColonyAutopilot.LOGGER.info(crewless
                 ? "[{}] the {} waits on the builder's hut at {}, which covers its land but has no crew — it needs a builder, not another hut"
                 : "[{}] the {} is within reach of the builder's hut at {}, which has its crew again — no other hut needed",
               colony.getName(), stranded.stepName(), covering.getPosition().toShortString());
@@ -3316,10 +3322,35 @@ public class GrowthDirector
         }
         Collections.sort(order);
         Blueprint invisible = null;
+
+        final Set<String> damaged = new HashSet<>();
         for (final Design design : order)
         {
+            if (damaged.contains(design.path().replaceAll("\\d\\.blueprint$", "")))
+            {
+                continue;
+            }
 
-            final Blueprint bp = StructurePacks.getBlueprint(pack.getName(), design.file(), registries);
+            final Blueprint bp;
+            try
+            {
+                bp = StructurePacks.getBlueprint(pack.getName(), design.file(), registries);
+            }
+            catch (final RuntimeException e)
+            {
+
+                ColonyAutopilot.LOGGER.warn("the style pack file {} is damaged and was passed over: {}", design.path(), e.toString());
+                if (design.path().endsWith("1.blueprint"))
+                {
+                    damaged.add(design.path().replaceAll("\\d\\.blueprint$", ""));
+                }
+                continue;
+            }
+            if (bp == null && design.path().endsWith("1.blueprint"))
+            {
+
+                damaged.add(design.path().replaceAll("\\d\\.blueprint$", ""));
+            }
             final BlockPos at = bp == null ? null : bp.getPrimaryBlockOffset();
             if (at != null && at.getX() >= 0 && at.getY() >= 0 && at.getZ() >= 0
                   && at.getX() < bp.getSizeX() && at.getY() < bp.getSizeY() && at.getZ() < bp.getSizeZ()
@@ -3567,6 +3598,9 @@ public class GrowthDirector
 
         final List<SiteSelector.Footprint> structures = WorldStructures.footprintsFor(colony);
 
+        final List<SiteSelector.Footprint> containers = SiteSelector.surfaceContainers(level, colony, searchedRadius + 24);
+        sacred.addAll(containers);
+
         final List<SiteSelector.Footprint> doorsteps = doorstepZones(colony, level);
 
         final Map<Block, SiteSelector.Footprint> pendingPads = lastTerraform.get(key);
@@ -3664,20 +3698,32 @@ public class GrowthDirector
             final List<SiteSelector.Footprint> closed = new ArrayList<>(sacred);
 
             closed.removeAll(structures);
+            closed.removeAll(containers);
             closed.addAll(doorsteps);
+            String covering = null;
             for (final SiteSelector.Footprint zone : closed)
             {
                 if (anchoredPlot.intersects(zone.minX(), zone.minZ(), zone.maxX(), zone.maxZ()))
                 {
-                    ColonyAutopilot.LOGGER.info("[{}] the terraformed pad reserved for the {} is no longer free (a protected zone, field, ornament, pond or another hut's pad now covers it) — abandoning that pad and finding new ground",
-                      colony.getName(), step.name());
-                    site = null;
-                    final Map<Block, SiteSelector.Footprint> abandonRects = lastTerraform.get(key);
-                    if (abandonRects != null)
-                    {
-                        abandonRects.remove(hutBlock);
-                    }
+                    covering = "a protected zone, field, ornament, pond or another hut's pad now covers it";
                     break;
+                }
+            }
+            if (covering == null)
+            {
+
+                final String occupant = SiteSelector.occupantOverlapping(colony, anchoredPlot);
+                covering = occupant == null ? null : occupant + " now stands on it";
+            }
+            if (covering != null)
+            {
+                ColonyAutopilot.LOGGER.info("[{}] the terraformed pad reserved for the {} is no longer free ({}) — abandoning that pad and finding new ground",
+                  colony.getName(), step.name(), covering);
+                site = null;
+                final Map<Block, SiteSelector.Footprint> abandonRects = lastTerraform.get(key);
+                if (abandonRects != null)
+                {
+                    abandonRects.remove(hutBlock);
                 }
             }
         }
@@ -3697,12 +3743,12 @@ public class GrowthDirector
 
             if (site == null && (parkedBefore >= 1
                   || ((plotFailStrikes.getOrDefault(key, Map.of()).getOrDefault(hutBlock, 0) >= 2 || earned) && !terraforms))
-                  && sacred.removeAll(structures))
+                  && (sacred.removeAll(structures) | sacred.removeAll(containers)))
             {
 
                 if (structuresYielded.computeIfAbsent(key, k -> new HashSet<>()).add(hutBlock))
                 {
-                    ColonyAutopilot.LOGGER.info("[{}] no ground clear of the world's structures for {} within {} blocks — it may now stand on one",
+                    ColonyAutopilot.LOGGER.info("[{}] no ground clear of the world's structures and of chests and signs on the land for {} within {} blocks — it may now stand on one",
                       colony.getName(), step.name(), searchedRadius);
                 }
                 site = SiteSelector.findSite(level, colony, options, sacred, doorsteps, spreadFrom, coverFrom, wooded, frontier, searchedRadius, keystone, selfBuilding, fisher, farm,
@@ -3846,9 +3892,15 @@ public class GrowthDirector
                     refusedRescues.remove(hutBlock);
                     return;
                 }
-                ColonyAutopilot.LOGGER.info("[{}] no buildable plot and no terraformable land for {} within {} blocks (needs a ~{}x{} plot) — parked for 40 game-minutes; strike {} of 3, the next search runs wider",
-                  colony.getName(), step.name(), searchedRadius, south.sizeX(), south.sizeZ(), strikes);
-                plotBlockedUntil.computeIfAbsent(key, k -> new HashMap<>()).put(hutBlock, level.getGameTime() + 48000);
+
+                boolean firstBuilder = hutBlock == ModBlocks.blockHutBuilder;
+                for (final IBuilding standing : colony.getServerBuildingManager().getBuildings().values())
+                {
+                    firstBuilder &= !(standing instanceof BuildingBuilder);
+                }
+                ColonyAutopilot.LOGGER.info("[{}] no buildable plot and no terraformable land for {} within {} blocks (needs a ~{}x{} plot) — parked for {} game-minutes; strike {} of 3, the next search runs wider",
+                  colony.getName(), step.name(), searchedRadius, south.sizeX(), south.sizeZ(), firstBuilder ? 5 : 40, strikes);
+                plotBlockedUntil.computeIfAbsent(key, k -> new HashMap<>()).put(hutBlock, level.getGameTime() + (firstBuilder ? 6000 : 48000));
                 refusedRescues.remove(hutBlock);
                 return;
             }
@@ -5049,12 +5101,15 @@ public class GrowthDirector
                        && building.getModule(WorkerBuildingModule.class) instanceof WorkerBuildingModule crew && crew.getHiringMode() == HiringMode.LOCKED)
             {
                 crew.setHiringMode(HiringMode.DEFAULT);
+                colony.markDirty();
                 ColonyAutopilot.LOGGER.info("[{}] graves rise again — the undertaker's post the autopilot held at the graveyard goes back to MineColonies' own hiring",
                   colony.getName());
             }
         }
         if (released > 0)
         {
+
+            colony.markDirty();
             ColonyAutopilot.LOGGER.info("[{}] the autopilot's guard staffing is off — the {} guard post(s) it held go back to MineColonies' own hiring",
               colony.getName(), released);
         }
@@ -5946,6 +6001,8 @@ public class GrowthDirector
             shields.add(SiteSelector.boxOf(building));
         }
 
+        shields.addAll(SiteSelector.foreignClaims(level, colony, minX, minZ, maxX, maxZ));
+
         final Map<Long, BlockPos> roadOwner = new HashMap<>();
         for (final Map.Entry<BlockPos, List<BlockPos>> road : roadsOf(colony, level).entrySet())
         {
@@ -5956,6 +6013,49 @@ public class GrowthDirector
         }
 
         ravineSurveys.put(key, new RavineSurvey(colony, level, minX, minZ, maxX - minX + 1, maxZ - minZ + 1, anchors, shields, roadOwner));
+    }
+
+    private static String standsInHoles(final ServerLevel level, final List<int[]> holes)
+    {
+        final Map<Long, Integer> tops = new HashMap<>();
+        int minX = Integer.MAX_VALUE;
+        int minZ = Integer.MAX_VALUE;
+        int maxX = Integer.MIN_VALUE;
+        int maxZ = Integer.MIN_VALUE;
+        int highest = Integer.MIN_VALUE;
+        int lowest = Integer.MAX_VALUE;
+        for (final int[] column : holes)
+        {
+            tops.put(BlockPos.asLong(column[0], 0, column[1]), column[2]);
+            minX = Math.min(minX, column[0]);
+            minZ = Math.min(minZ, column[1]);
+            maxX = Math.max(maxX, column[0]);
+            maxZ = Math.max(maxZ, column[1]);
+            highest = Math.max(highest, column[2]);
+            lowest = Math.min(lowest, column[2]);
+        }
+        if (tops.isEmpty())
+        {
+            return null;
+        }
+        for (final net.minecraft.world.entity.Entity body : level.getEntities((net.minecraft.world.entity.Entity) null,
+          new net.minecraft.world.phys.AABB(minX, lowest - Terraformer.CAUSEWAY_THICKNESS, minZ, maxX + 1, highest + 1, maxZ + 1)))
+        {
+            final Integer top = tops.get(BlockPos.asLong(body.getBlockX(), 0, body.getBlockZ()));
+            if (top == null || body.getY() > top || body.getY() < top - Terraformer.CAUSEWAY_THICKNESS)
+            {
+                continue;
+            }
+            if (body instanceof net.minecraft.world.entity.player.Player || body.countPlayerPassengers() > 0
+                  || body instanceof com.minecolonies.api.entity.citizen.AbstractEntityCitizen
+                  || body instanceof CavalryHorseEntity
+                  || (body instanceof net.minecraft.world.entity.OwnableEntity owned && owned.getOwnerUUID() != null)
+                  || (body instanceof net.minecraft.world.entity.Mob mob && mob.isLeashed()))
+            {
+                return body.getName().getString();
+            }
+        }
+        return null;
     }
 
     private boolean drainRavineSurvey(final RavineSurvey survey)
@@ -5977,6 +6077,15 @@ public class GrowthDirector
                 }
                 if (survey.holes.size() >= RAVINE_CLUSTER_MIN && terraformer != null)
                 {
+
+                    final String inTheRavine = terraformer.busy(survey.colony) ? null : standsInHoles(level, survey.holes);
+                    if (inTheRavine != null)
+                    {
+
+                        ColonyAutopilot.LOGGER.info("[{}] the causeway over {} sunken column(s) waits for the next daily survey — {} stands in the ravine",
+                          survey.colony.getName(), survey.holes.size(), inTheRavine);
+                        return true;
+                    }
                     if (!terraformer.beginGrading(survey.colony, level, survey.holes))
                     {
 

@@ -12,6 +12,12 @@ colony buys them with **ColonyBucks** from its own treasury. You earn the bucks
 (monsters drop them, loot chests hold them, the exchange pays them for diamonds and
 gold) and pay them in at the town hall. The colony does the spending.
 
+A new colony starts with **25 ColonyBucks** in its treasury. In the Minecolonies
+Original style that pays for about its first six days of building: the Builder's Huts,
+the Town Hall's first level, the Tavern and its first guard buildings (a bigger style
+costs more). After that the village grows as fast as you earn. (A server can change the sum with
+`economy.startingBucks`; 0 starts every new colony with nothing.)
+
 Example: a builder needs 64 cobblestone the colony doesn't have. The autopilot
 delivers it and takes half a buck from the treasury. If the treasury is empty, the
 delivery waits until you pay some in. So if nothing seems to be building, look here
@@ -208,8 +214,9 @@ Nothing is lost when the treasury runs dry. Things wait.
   bought as soon as the savings cover it. A cure never waits for the savings.
 * While work waits and the treasury holds less than a whole buck, the owner and
   officers online hear it, at most once a game day: *The colony treasury is empty —
-  waiting for ColonyBucks: 3 requests and 1 research.* The colony's milestones switch
-  (`milestones.enabled`) quiets it.
+  waiting for ColonyBucks: 3 requests and 1 research.* The line goes on to say where
+  bucks come from, how to pay them in and how to switch the mode off. The colony's
+  milestones switch (`milestones.enabled`) quiets it.
 
 ## Reading the books
 
@@ -237,7 +244,7 @@ went to the players, and show up under deposits once they pay them in.
 for the colony you stand in, and where to pay in; `/colonyautopilot treasury 3` reads
 colony 3 from anywhere. An operator can add bucks
 with `/colonyautopilot colony treasury add 10` (**op**); they show on the ledger as
-operator relief. More commands are on the [Commands](commands.md) page.
+operator relief, and so does a new colony's starting sum. More commands are on the [Commands](commands.md) page.
 
 ## Switching it off
 

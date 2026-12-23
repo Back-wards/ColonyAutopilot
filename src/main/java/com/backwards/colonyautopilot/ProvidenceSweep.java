@@ -27,7 +27,6 @@ import com.minecolonies.api.crafting.ItemStorage;
 import com.minecolonies.api.items.ModItems;
 import com.minecolonies.api.items.ModTags;
 import com.minecolonies.api.items.component.ColonyId;
-import com.minecolonies.api.util.InventoryUtils;
 import com.minecolonies.api.util.ItemStackUtils;
 import com.minecolonies.api.util.WorldUtil;
 import com.minecolonies.api.util.constant.translation.RequestSystemTranslationConstants;
@@ -62,6 +61,7 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.event.server.ServerStartedEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import net.neoforged.neoforge.items.IItemHandler;
+import net.neoforged.neoforge.items.ItemHandlerHelper;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -471,7 +471,7 @@ public class ProvidenceSweep
                 top.setCount(potionKeep - potionHave[i]);
                 if (Treasury.canAfford(colony, level, Treasury.cost(top)))
                 {
-                    final int placed = top.getCount() - InventoryUtils.addItemStackToItemHandlerWithResult(racks, top).getCount();
+                    final int placed = top.getCount() - ItemHandlerHelper.insertItemStacked(racks, top.copy(), false).getCount();
                     Treasury.charge(colony, level, Treasury.cost(top.copyWithCount(placed)), Treasury.Line.GEAR);
                 }
             }
@@ -485,7 +485,7 @@ public class ProvidenceSweep
                     final ItemStack top = new ItemStack(scrollItems[i], scrollKeep[i] - scrollHave[i]);
                     if (Treasury.canAfford(colony, level, Treasury.cost(top)))
                     {
-                        final int placed = top.getCount() - InventoryUtils.addItemStackToItemHandlerWithResult(racks, top).getCount();
+                        final int placed = top.getCount() - ItemHandlerHelper.insertItemStacked(racks, top.copy(), false).getCount();
                         Treasury.charge(colony, level, Treasury.cost(top.copyWithCount(placed)), Treasury.Line.GEAR);
                     }
                 }
@@ -640,8 +640,8 @@ public class ProvidenceSweep
             if (entity == null)
             {
 
-                if (InventoryUtils.getItemCountInItemHandler(citizen.getInventory(), ItemStackUtils.ISFOOD) == 0
-                      && InventoryUtils.addItemStackToItemHandlerWithResult(citizen.getInventory(), new ItemStack(Items.BREAD, 2)).getCount() < 2)
+                if (firstFoodSlot(citizen.getInventory()) < 0
+                      && ItemHandlerHelper.insertItemStacked(citizen.getInventory(), new ItemStack(Items.BREAD, 2), false).getCount() < 2)
                 {
                     fedAt.put(citizen.getId(), now);
                     ColonyAutopilot.LOGGER.debug("[{}] pantry gave bread to hungry {}", colony.getName(), citizen.getName());
@@ -658,7 +658,7 @@ public class ProvidenceSweep
             final double fillTo = served ? SATURATION_CAP : CitizenConstants.AVERAGE_SATURATION;
             while (citizen.getSaturation() < fillTo && bites < FEED_BITE_LIMIT)
             {
-                final int slot = InventoryUtils.findFirstSlotInItemHandlerWith(citizen.getInventory(), ItemStackUtils.ISFOOD);
+                final int slot = firstFoodSlot(citizen.getInventory());
                 if (bites == 0)
                 {
                     ownFood = slot >= 0;
@@ -683,6 +683,19 @@ public class ProvidenceSweep
                 }
             }
         }
+    }
+
+    private static int firstFoodSlot(final IItemHandler pockets)
+    {
+        for (int slot = 0; slot < pockets.getSlots(); slot++)
+        {
+            final ItemStack held = pockets.getStackInSlot(slot);
+            if (!held.isEmpty() && ItemStackUtils.ISFOOD.test(held))
+            {
+                return slot;
+            }
+        }
+        return -1;
     }
 
     private static final double RESTAURANT_SAFETY_NET = 2.0D;
@@ -1525,13 +1538,13 @@ public class ProvidenceSweep
             final Optional<ICitizenData> citizen = home.getCitizenForRequest(token);
             if (citizen.isPresent())
             {
-                remainder = InventoryUtils.addItemStackToItemHandlerWithResult(citizen.get().getInventory(), remainder);
+                remainder = ItemHandlerHelper.insertItemStacked(citizen.get().getInventory(), remainder, false);
             }
         }
         final boolean inPockets = remainder.isEmpty();
         if (!remainder.isEmpty() && home.getTileEntity() != null)
         {
-            remainder = InventoryUtils.addItemStackToItemHandlerWithResult(home.getItemHandlerCap(), remainder);
+            remainder = ItemHandlerHelper.insertItemStacked(home.getItemHandlerCap(), remainder, false);
         }
         if (remainder.getCount() >= stack.getCount())
         {
@@ -1765,7 +1778,7 @@ public class ProvidenceSweep
         {
             return false;
         }
-        if (!InventoryUtils.addItemStackToItemHandlerWithResult(stablemaster.getInventory(), armour.copy()).isEmpty())
+        if (!ItemHandlerHelper.insertItemStacked(stablemaster.getInventory(), armour.copy(), false).isEmpty())
         {
             return false;
         }

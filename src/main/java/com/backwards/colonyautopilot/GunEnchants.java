@@ -155,6 +155,12 @@ final class GunEnchants
         {
             return;
         }
+
+        if (victim instanceof net.minecraft.world.entity.player.Player hit && attacker instanceof net.minecraft.world.entity.player.Player shooter
+              && !hit.canHarmPlayer(shooter))
+        {
+            return;
+        }
         chill(gun, victim, attacker);
         final int incendiary = level(victim.level(), gun, INCENDIARY);
         if (incendiary > 0 && victim.isAlive())

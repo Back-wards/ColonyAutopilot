@@ -2,6 +2,7 @@
 package com.backwards.colonyautopilot;
 
 import com.minecolonies.api.blocks.ModBlocks;
+import com.minecolonies.api.colony.ColonyState;
 import com.minecolonies.api.colony.ICitizenData;
 import com.minecolonies.api.colony.IColony;
 import com.minecolonies.api.colony.IColonyManager;
@@ -9,6 +10,8 @@ import com.minecolonies.api.colony.buildingextensions.IBuildingExtension;
 import com.minecolonies.api.colony.buildings.IBuilding;
 import com.minecolonies.api.colony.buildings.modules.ICraftingBuildingModule;
 import com.minecolonies.api.colony.requestsystem.token.IToken;
+import com.minecolonies.api.colony.workorders.IBuilderWorkOrder;
+import com.minecolonies.api.colony.workorders.WorkOrderType;
 import com.minecolonies.api.crafting.IRecipeStorage;
 import com.minecolonies.api.crafting.ItemStorage;
 import com.minecolonies.api.tileentities.AbstractTileEntityRack;
@@ -143,7 +146,23 @@ public class WarehouseJanitor
 
     private void tidy(final IColony colony)
     {
-        if (AutopilotConfig.get(colony, AutopilotConfig.PURGE_MOB_DROPS))
+
+        boolean needsUnknown = false;
+        if (colony.getState() != ColonyState.ACTIVE || !(colony.getWorld() instanceof net.minecraft.server.level.ServerLevel world)
+              || world.players().isEmpty() || world.getServer().getTickCount() < 24000)
+        {
+            for (final IBuilding building : colony.getServerBuildingManager().getBuildings().values())
+            {
+                if (building instanceof AbstractBuildingStructureBuilder builder && ledgerUnread(builder))
+                {
+                    needsUnknown = true;
+                    ColonyAutopilot.LOGGER.debug("[{}] the janitor leaves the warehouse and the purge this round: the builder at {} has not read his order's list since the world was loaded, so what the open builds need is not known yet",
+                      colony.getName(), building.getPosition().toShortString());
+                    break;
+                }
+            }
+        }
+        if (!needsUnknown && AutopilotConfig.get(colony, AutopilotConfig.PURGE_MOB_DROPS))
         {
             purgeJunk(colony);
         }
@@ -158,7 +177,10 @@ public class WarehouseJanitor
             }
             if (building.getBuildingType().getBuildingBlock() == ModBlocks.blockHutWareHouse)
             {
-                tidyWarehouse(colony, building);
+                if (!needsUnknown)
+                {
+                    tidyWarehouse(colony, building);
+                }
 
                 final Set<IItemHandler> racks = new LinkedHashSet<>();
                 for (final BlockPos pos : building.getContainers())
@@ -369,10 +391,34 @@ public class WarehouseJanitor
         return moddedJunk;
     }
 
+    static boolean ledgerUnread(final AbstractBuildingStructureBuilder builder)
+    {
+        final IBuilderWorkOrder order = builder.getWorkOrder();
+        return order != null && order.getWorkOrderType() != WorkOrderType.REMOVE
+                 && (!order.isRequested() || builder.getNeededResources().isEmpty());
+    }
+
+    private static List<Map.Entry<Predicate<ItemStack>, Integer>> stockFloors(final IBuilding building)
+    {
+        final List<Map.Entry<Predicate<ItemStack>, Integer>> floors = new ArrayList<>();
+        final MinimumStockModule stock = building.getModule(MinimumStockModule.class);
+        if (stock != null)
+        {
+            stock.alterItemsToBeKept((matcher, amount, tight) -> floors.add(Map.entry(matcher, amount)));
+        }
+        return floors;
+    }
+
     private static void tidyBuilderHut(final IColony colony, final AbstractBuildingStructureBuilder builder, final List<Collection<IItemHandler>> warehouses)
     {
         final IItemHandler racks = builder.getItemHandlerCap();
-        if (racks == null || racks.getSlots() == 0)
+        if (racks == null || racks.getSlots() == 0 || ledgerUnread(builder))
+        {
+            return;
+        }
+
+        if (builder instanceof com.minecolonies.core.colony.buildings.workerbuildings.BuildingBuilder && builder.getWorkOrder() == null
+              && colony.getState() != ColonyState.ACTIVE)
         {
             return;
         }
@@ -392,6 +438,8 @@ public class WarehouseJanitor
             }
         }
 
+        final List<Map.Entry<Predicate<ItemStack>, Integer>> stockLines = stockFloors(builder);
+
         int shipped = 0;
         int trimmed = 0;
         final Set<Item> saturated = new HashSet<>();
@@ -408,7 +456,15 @@ public class WarehouseJanitor
                 continue;
             }
             final ItemStorage variant = new ItemStorage(stack);
-            final int floor = needed.getOrDefault(variant, 0) + (TRIMMABLE.contains(item) ? HUT_BUFFER : 0);
+            int floor = needed.getOrDefault(variant, 0) + (TRIMMABLE.contains(item) ? HUT_BUFFER : 0);
+
+            for (final Map.Entry<Predicate<ItemStack>, Integer> line : stockLines)
+            {
+                if (line.getKey().test(stack))
+                {
+                    floor += line.getValue();
+                }
+            }
             final int excess = Math.min(counts.getOrDefault(variant, 0) - floor, stack.getCount());
             if (excess <= 0)
             {
@@ -509,13 +565,7 @@ public class WarehouseJanitor
         final Map<ItemStorage, Integer> listedHeld = new HashMap<>();
         buildNeeds.keySet().forEach(variant -> listedHeld.put(variant, 0));
         final Set<String> keptForBuilds = new TreeSet<>();
-
-        final List<Map.Entry<Predicate<ItemStack>, Integer>> floors = new ArrayList<>();
-        final MinimumStockModule stock = building.getModule(MinimumStockModule.class);
-        if (stock != null)
-        {
-            stock.alterItemsToBeKept((matcher, amount, tight) -> floors.add(Map.entry(matcher, amount)));
-        }
+        final List<Map.Entry<Predicate<ItemStack>, Integer>> floors = stockFloors(building);
         final boolean goodsKept = AutopilotConfig.progressionMode(colony);
         final Map<Object, Integer> counts = new HashMap<>();
         for (int slot = 0; slot < racks.getSlots(); slot++)
@@ -717,6 +767,10 @@ public class WarehouseJanitor
             final Map<Item, Integer> needed = new HashMap<>();
             if (citizen.getWorkBuilding() instanceof AbstractBuildingStructureBuilder site)
             {
+                if (ledgerUnread(site))
+                {
+                    continue;
+                }
                 for (final BuildingBuilderResource resource : site.getNeededResources().values())
                 {
                     needed.merge(resource.getItemStack().getItem(), resource.getAmount(), Integer::sum);

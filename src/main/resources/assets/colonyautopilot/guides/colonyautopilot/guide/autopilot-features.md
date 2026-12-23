@@ -421,7 +421,8 @@ The autopilot talks to you in chat. Most lines are news; a few ask you to act.
   to see them.
 * **Money**, for the owner and officers in Progression Mode — at most once a game day while
   work waits, *The colony treasury is empty — waiting for ColonyBucks: 3 requests and 1
-  research.* The **Milestones** switch silences this reminder along with the news. After a
+  research.*, followed by where ColonyBucks come from and how to pay them in. The
+  **Milestones** switch silences this reminder along with the news. After a
   MineColonies raid they hear what it paid into the treasury. See
   [ColonyBucks](colonybucks.md).
 * **A fight is forecast for tonight** — MineColonies has a raid set for tonight, or with Spore

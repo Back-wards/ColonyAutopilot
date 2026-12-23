@@ -10,6 +10,8 @@ import com.minecolonies.api.colony.claim.IChunkClaimData;
 import com.minecolonies.api.util.WorldUtil;
 import com.minecolonies.api.util.constant.ColonyManagerConstants;
 import com.minecolonies.core.colony.buildings.workerbuildings.BuildingBuilder;
+import com.minecolonies.core.colony.buildings.workerbuildings.PostBox;
+import com.minecolonies.core.colony.buildings.workerbuildings.Stash;
 import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import net.minecraft.core.BlockPos;
@@ -132,7 +134,8 @@ public final class SiteSelector
         int maxX = corners.getB().getX();
         int maxZ = corners.getB().getZ();
 
-        if (maxX - minX < 2 && maxZ - minZ < 2 && (building.getBuildingLevel() <= 0 || BlockPos.ZERO.equals(building.getParent())))
+        if (maxX - minX < 2 && maxZ - minZ < 2 && (building.getBuildingLevel() <= 0 || BlockPos.ZERO.equals(building.getParent()))
+              && !(building instanceof PostBox) && !(building instanceof Stash))
         {
             final int guess = building.getBuildingType().getBuildingBlock() == com.minecolonies.api.blocks.ModBlocks.blockHutTownHall ? 20 : 8;
             final BlockPos pos = building.getPosition();
@@ -168,6 +171,44 @@ public final class SiteSelector
         return null;
     }
 
+    private static final int CONTAINER_DEPTH = 12;
+
+    static List<Footprint> surfaceContainers(final ServerLevel level, final IColony colony, final int reach)
+    {
+        final List<Footprint> boxes = new ArrayList<>();
+        final List<Footprint> occupied = occupiedGround(colony);
+        final BlockPos centre = colony.getCenter();
+        for (int chunkX = (centre.getX() - reach) >> 4; chunkX <= (centre.getX() + reach) >> 4; chunkX++)
+        {
+            for (int chunkZ = (centre.getZ() - reach) >> 4; chunkZ <= (centre.getZ() + reach) >> 4; chunkZ++)
+            {
+                final net.minecraft.world.level.chunk.LevelChunk loaded = level.getChunkSource().getChunkNow(chunkX, chunkZ);
+                if (loaded == null)
+                {
+                    continue;
+                }
+                for (final net.minecraft.world.level.block.entity.BlockEntity entity : loaded.getBlockEntities().values())
+                {
+                    final BlockPos at = entity.getBlockPos();
+                    if (insideAny(occupied, at.getX(), at.getZ())
+                          || at.getY() < loaded.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, at.getX() & 15, at.getZ() & 15) - CONTAINER_DEPTH)
+                    {
+                        continue;
+                    }
+                    final boolean unopenedLoot = entity instanceof net.minecraft.world.RandomizableContainer loot && loot.getLootTable() != null;
+                    if (entity instanceof net.minecraft.world.level.block.entity.SignBlockEntity
+                          || entity instanceof net.minecraft.world.level.block.entity.EnderChestBlockEntity
+                          || (!unopenedLoot && (entity instanceof net.minecraft.world.Container
+                                || level.getCapability(net.neoforged.neoforge.capabilities.Capabilities.ItemHandler.BLOCK, at, entity.getBlockState(), entity, null) != null)))
+                    {
+                        boxes.add(new Footprint(at.getX(), at.getZ(), at.getX(), at.getZ()));
+                    }
+                }
+            }
+        }
+        return boxes;
+    }
+
     static List<Footprint> occupiedGround(final IColony colony)
     {
         final List<Footprint> ground = new ArrayList<>();
@@ -190,10 +231,6 @@ public final class SiteSelector
         {
             for (int chunkZ = minZ >> 4; chunkZ <= maxZ >> 4; chunkZ++)
             {
-                if (!WorldUtil.isChunkLoaded(level, chunkX, chunkZ))
-                {
-                    continue;
-                }
                 final IChunkClaimData claim = IColonyManager.getInstance().getClaimData(level.dimension(), new ChunkPos(chunkX, chunkZ));
                 final IColony owner = claim == null || claim.getOwningColony() == ColonyManagerConstants.NO_COLONY_ID
                                         ? null : IColonyManager.getInstance().getColonyByWorld(claim.getOwningColony(), level);

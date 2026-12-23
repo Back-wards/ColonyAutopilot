@@ -6,6 +6,7 @@ import com.minecolonies.api.blocks.ModBlocks;
 import com.minecolonies.api.colony.IColony;
 import com.minecolonies.api.colony.IColonyManager;
 import com.minecolonies.api.colony.buildings.IBuilding;
+import com.minecolonies.api.colony.buildings.modules.IAltersBuildingFootprint;
 import com.minecolonies.api.entity.citizen.AbstractEntityCitizen;
 import com.minecolonies.api.items.component.ColonyId;
 import com.minecolonies.api.util.WorldUtil;
@@ -1096,7 +1097,7 @@ final class GroundsWarden
             {
                 markHot(key, chunkLong, now);
             }
-            else
+            else if (!isClaimEdge(claimed, chunk))
             {
 
                 hot.remove(chunkLong);
@@ -1276,6 +1277,11 @@ final class GroundsWarden
         {
             final boolean standing = building.getBuildingLevel() > 0 && !building.isDeconstructed()
                                        && building.getBuildingType().getBuildingBlock() != ModBlocks.blockHutMiner
+
+                                       && !building.hasModule(IAltersBuildingFootprint.class)
+
+                                       && !(building instanceof com.minecolonies.core.colony.buildings.workerbuildings.PostBox)
+                                       && !(building instanceof com.minecolonies.core.colony.buildings.workerbuildings.Stash)
                                        && !UpgradeDirector.hasOpenOrder(building, orders);
             final Tuple<BlockPos, BlockPos> corners = building.getCorners();
             shelters.add(new Shelter(SiteSelector.boxOf(building),
